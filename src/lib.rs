@@ -80,7 +80,7 @@ pub use functions::{Functions, NativeFn};
 pub use map_context::MapContext;
 pub use namespace::{IndexReader, MethodCall, MethodRegistry, Namespace, ObjectNamespace, Reader};
 pub use program::{Environment, Program, ProgramCache};
-pub use value::{add_period, days_in_month, Arity, Error, Value};
+pub use value::{Arity, Error, Value, add_period, days_in_month};
 
 pub(crate) use parse::BinOp;
 pub(crate) use program::binary;

@@ -1,8 +1,8 @@
 //! Function registry: built-in math/date functions plus user-registered ones.
-use crate::{add_period, days_in_month, err, Arity, Error, Value};
+use crate::{Arity, Error, Value, add_period, days_in_month, err};
 use chrono::{Datelike, NaiveDate};
-use rust_decimal::prelude::*;
 use rust_decimal::RoundingStrategy;
+use rust_decimal::prelude::*;
 use std::collections::HashMap;
 use std::sync::Arc;
 

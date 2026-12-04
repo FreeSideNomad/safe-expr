@@ -1,7 +1,7 @@
 //! A name-keyed host for tests, tools and low-volume use.
 //! It is built purely on the public registration API ([`Namespace`]), like any other host.
 use crate::namespace::{IndexReader, MethodCall, Namespace, Reader};
-use crate::{err, Arity, Environment, Error, Value};
+use crate::{Arity, Environment, Error, Value, err};
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use std::collections::{BTreeMap, BTreeSet, HashMap};

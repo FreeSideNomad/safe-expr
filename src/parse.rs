@@ -294,7 +294,7 @@ impl Parser {
                             return Err(syntax(
                                 at,
                                 format!("expected property name, found {}", describe(&t)),
-                            ))
+                            ));
                         }
                     }
                     h += 1;

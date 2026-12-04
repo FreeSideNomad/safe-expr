@@ -3,7 +3,7 @@ use crate::functions::FnDef;
 use crate::namespace::{IndexReader, MethodCall, Namespace, Reader, Variable};
 use crate::parse::{self, Ast, BinOp, UnOp};
 use crate::value::add_period;
-use crate::{err, Arity, Error, Functions, Value};
+use crate::{Arity, Error, Functions, Value, err};
 use rust_decimal::prelude::*;
 use smallvec::SmallVec;
 use std::collections::HashMap;
@@ -300,7 +300,7 @@ impl<C: 'static> Compiler<'_, C> {
                 match self.indexer(&path) {
                     Some(id) => Node::Index(id, Box::new(self.node(key)?)),
                     None if self.load(&path).is_some() => {
-                        return err(format!("'{}' cannot be indexed", path.join(".")))
+                        return err(format!("'{}' cannot be indexed", path.join(".")));
                     }
                     None => return err(format!("unknown variable '{}'", path.join("."))),
                 }
@@ -472,7 +472,7 @@ pub(crate) fn binary(op: BinOp, l: Value, r: Value) -> Result<Value, Error> {
         (Pow, Num(a), Num(b)) => Num(pow(*a, *b)?),
 
         (Add, Date(d), Period { months, days }) | (Add, Period { months, days }, Date(d)) => {
-            return add_period(*d, *months, *days)
+            return add_period(*d, *months, *days);
         }
         (Sub, Date(d), Period { months, days }) => return add_period(*d, -months, -days),
         (Sub, Date(a), Date(b)) => Num(Decimal::from((*a - *b).num_days())),
@@ -503,7 +503,7 @@ pub(crate) fn binary(op: BinOp, l: Value, r: Value) -> Result<Value, Error> {
                         "cannot compare {} with {}",
                         l.type_name(),
                         r.type_name()
-                    ))
+                    ));
                 }
             };
             Bool(match op {
@@ -518,7 +518,7 @@ pub(crate) fn binary(op: BinOp, l: Value, r: Value) -> Result<Value, Error> {
                 "cannot apply {op:?} to {} and {}",
                 l.type_name(),
                 r.type_name()
-            ))
+            ));
         }
     })
 }

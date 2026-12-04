@@ -1,5 +1,5 @@
 //! Namespaces: how a host exposes objects (fields, indexers, methods) to expressions.
-use crate::{err, Arity, Error, Value};
+use crate::{Arity, Error, Value, err};
 use std::collections::HashMap;
 use std::sync::Arc;
 
