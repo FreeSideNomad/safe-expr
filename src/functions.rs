@@ -127,9 +127,12 @@ impl Functions {
         };
         period(&mut f, "days", |n| Value::Period { months: 0, days: n });
         period(&mut f, "months", |n| Value::Period { months: n, days: 0 });
-        period(&mut f, "years", |n| Value::Period {
-            months: n.saturating_mul(12),
-            days: 0,
+        f.insert("years", Arity::Exact(1), true, |a| {
+            let months = i32::try_from(a[0].as_int()?)
+                .ok()
+                .and_then(|n| n.checked_mul(12))
+                .ok_or_else(|| Error("period out of range".into()))?;
+            Ok(Value::Period { months, days: 0 })
         });
         f.insert("add_months", Arity::Exact(2), true, |a| {
             let n =

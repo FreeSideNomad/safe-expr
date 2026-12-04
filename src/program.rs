@@ -438,11 +438,15 @@ fn negate(v: Value) -> Result<Value, Error> {
     match v {
         Value::Num(x) => Ok(Value::Num(-x)),
         Value::Period { months, days } => Ok(Value::Period {
-            months: -months,
-            days: -days,
+            months: months.checked_neg().ok_or_else(period_range)?,
+            days: days.checked_neg().ok_or_else(period_range)?,
         }),
         v => err(format!("cannot negate {}", v.type_name())),
     }
+}
+
+fn period_range() -> Error {
+    Error("period out of range".into())
 }
 
 fn overflow<T>() -> Result<T, Error> {
@@ -474,7 +478,10 @@ pub(crate) fn binary(op: BinOp, l: Value, r: Value) -> Result<Value, Error> {
         (Add, Date(d), Period { months, days }) | (Add, Period { months, days }, Date(d)) => {
             return add_period(*d, *months, *days);
         }
-        (Sub, Date(d), Period { months, days }) => return add_period(*d, -months, -days),
+        (Sub, Date(d), Period { months, days }) => {
+            let (m, n) = (months.checked_neg(), days.checked_neg());
+            return add_period(*d, m.ok_or_else(period_range)?, n.ok_or_else(period_range)?);
+        }
         (Sub, Date(a), Date(b)) => Num(Decimal::from((*a - *b).num_days())),
         (
             Add,
@@ -487,8 +494,8 @@ pub(crate) fn binary(op: BinOp, l: Value, r: Value) -> Result<Value, Error> {
                 days: d2,
             },
         ) => Period {
-            months: m1 + m2,
-            days: d1 + d2,
+            months: m1.checked_add(*m2).ok_or_else(period_range)?,
+            days: d1.checked_add(*d2).ok_or_else(period_range)?,
         },
 
         (Eq, _, _) => Bool(l == r),
@@ -515,7 +522,8 @@ pub(crate) fn binary(op: BinOp, l: Value, r: Value) -> Result<Value, Error> {
         }
         _ => {
             return err(format!(
-                "cannot apply {op:?} to {} and {}",
+                "cannot apply '{}' to {} and {}",
+                op.symbol(),
                 l.type_name(),
                 r.type_name()
             ));
