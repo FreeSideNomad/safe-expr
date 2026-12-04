@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6de2adeaa37f3b40d49fd2c507143d2c85e523a06c12cc573f2d5f713fd0cfa9 # shrinks to e = Num(-1), vars = [0, 0, 0]
+cc 0b6ac654b8496cb676429bc2362ab780aa052de5a2f698c2386be40783601e37 # shrinks to e = Neg(Cond(Var(0), Num(0), Num(0), Num(-1))), vars = [-1, 0, 0]

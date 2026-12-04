@@ -1,0 +1,1 @@
+account.balance < 0 ? -account.balance : 0

@@ -1,0 +1,7 @@
+/target
+/corpus/*
+!/corpus/compile_eval/
+/corpus/compile_eval/*
+!/corpus/compile_eval/seed*
+/artifacts
+/coverage

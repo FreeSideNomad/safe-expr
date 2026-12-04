@@ -1,0 +1,23 @@
+[package]
+name = "safe-expr-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+rust_decimal = { version = "1.43", default-features = false, features = ["std"] }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+safe-expr = { path = ".." }
+
+[[bin]]
+name = "compile_eval"
+path = "fuzz_targets/compile_eval.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
