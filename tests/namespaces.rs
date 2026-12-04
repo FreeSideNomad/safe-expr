@@ -288,8 +288,8 @@ fn cache_does_not_keep_failed_compilations() {
 
 #[test]
 fn values_convert_and_report_their_types() {
-    use chrono::NaiveDate;
-    let date = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
+    use safe_expr::Date;
+    let date = Date::new(2025, 1, 1).unwrap();
     for (v, name) in [
         (Value::from(dec!(1)), "number"),
         (Value::from(true), "bool"),

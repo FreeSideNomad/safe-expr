@@ -482,7 +482,7 @@ pub(crate) fn binary(op: BinOp, l: Value, r: Value) -> Result<Value, Error> {
             let (m, n) = (months.checked_neg(), days.checked_neg());
             return add_period(*d, m.ok_or_else(period_range)?, n.ok_or_else(period_range)?);
         }
-        (Sub, Date(a), Date(b)) => Num(Decimal::from((*a - *b).num_days())),
+        (Sub, Date(a), Date(b)) => Num(crate::value::days_between(*b, *a)?),
         (
             Add,
             Period {

@@ -90,7 +90,12 @@ pub use functions::{Functions, NativeFn};
 pub use map_context::MapContext;
 pub use namespace::{IndexReader, MethodCall, MethodRegistry, Namespace, ObjectNamespace, Reader};
 pub use program::{Environment, Program, ProgramCache};
-pub use value::{Arity, Error, Value, add_period, days_in_month};
+pub use value::{Arity, Error, Value, add_period};
+
+/// The date library used for [`Value::Date`], re-exported so hosts use the same version.
+pub use jiff;
+/// A calendar date ([`jiff::civil::Date`]).
+pub use jiff::civil::Date;
 
 pub(crate) use parse::BinOp;
 pub(crate) use program::binary;

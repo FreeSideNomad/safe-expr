@@ -10,7 +10,7 @@ loops, user-defined functions or I/O. Every example below is run as a test.
 | number   | `42`, `0.035`, `1_000_000.50`      | Exact decimal (`rust_decimal`, 28 significant digits). No exponent notation, no leading `.` |
 | bool     | `true`, `false`                    |                                                          |
 | string   | `'north'` or `"north"`             | No escapes; a string cannot contain its own quote        |
-| date     | `date(2025, 1, 31)`                | A calendar date, no time or zone                         |
+| date     | `date(2025, 1, 31)`                | A calendar date from year -9999 to 9999, no time or zone |
 | period   | `days(n)`, `months(n)`, `years(n)` | A number of months plus a number of days                 |
 
 Hosts add values of these same types through variables, fields, indexers and methods. There is no
@@ -69,9 +69,9 @@ assert_eq!(eval("false && 1 / 0 > 0")?, Value::Bool(false)); // the right side n
 
 ```rust
 # use safe_expr::{MapContext, Value};
-# use chrono::NaiveDate;
+# use safe_expr::Date;
 # fn eval(s: &str) -> Result<Value, safe_expr::Error> { let c = MapContext::new(); c.environment().compile(s)?.eval(&c) }
-# fn day(y: i32, m: u32, d: u32) -> Value { Value::Date(NaiveDate::from_ymd_opt(y, m, d).unwrap()) }
+# fn day(y: i16, m: i8, d: i8) -> Value { Value::Date(Date::new(y, m, d).unwrap()) }
 assert_eq!(eval("date(2025, 1, 31) + months(1)")?, day(2025, 2, 28));
 assert_eq!(eval("date(2025, 1, 31) + (months(1) + days(1))")?, day(2025, 3, 1));
 assert_eq!(eval("date(2024, 3, 31) - months(1)")?, day(2024, 2, 29));

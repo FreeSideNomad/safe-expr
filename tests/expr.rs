@@ -1,12 +1,12 @@
 //! Contract for the safe expression language (written before the implementation).
-use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
+use safe_expr::Date;
 use safe_expr::{Arity, MapContext, ProgramCache, Value};
 use std::sync::Arc;
 
-fn d(y: i32, m: u32, day: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(y, m, day).unwrap()
+fn d(y: i16, m: i8, day: i8) -> Date {
+    Date::new(y, m, day).unwrap()
 }
 
 fn ctx() -> MapContext {
@@ -283,15 +283,33 @@ fn cache_compiles_each_source_once() {
 }
 
 #[test]
-fn days_in_month_handles_leap_years_and_the_last_representable_month() {
-    let d = |y, m, day| NaiveDate::from_ymd_opt(y, m, day).unwrap();
-    assert_eq!(safe_expr::days_in_month(d(2024, 2, 10)), 29);
-    assert_eq!(safe_expr::days_in_month(d(2100, 2, 10)), 28);
-    assert_eq!(safe_expr::days_in_month(d(2025, 4, 30)), 30);
+fn month_functions_handle_leap_years_and_the_last_representable_month() {
+    let c = MapContext::new();
+    let eval = |src: &str| c.environment().compile(src).unwrap().eval(&c).unwrap();
     assert_eq!(
-        safe_expr::days_in_month(NaiveDate::MAX),
-        31,
-        "no overflow in the last month"
+        eval("days_in_month(date(2024, 2, 10))"),
+        Value::Num(29.into())
+    );
+    assert_eq!(
+        eval("days_in_month(date(2100, 2, 10))"),
+        Value::Num(28.into())
+    );
+    assert_eq!(
+        eval("days_in_month(date(9999, 12, 1))"),
+        Value::Num(31.into())
+    );
+    assert_eq!(
+        eval("end_of_month(date(9999, 12, 5))"),
+        Value::Date(d(9999, 12, 31))
+    );
+    assert_eq!(
+        c.environment()
+            .compile("date(9999, 12, 31) + days(1)")
+            .unwrap()
+            .eval(&c)
+            .unwrap_err()
+            .message(),
+        "date out of range"
     );
 }
 

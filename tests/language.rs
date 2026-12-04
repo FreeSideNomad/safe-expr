@@ -1,11 +1,11 @@
 //! The language, operator by operator and function by function, including every error.
-use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
+use safe_expr::Date;
 use safe_expr::{Environment, MapContext, Value};
 
-fn d(y: i32, m: u32, day: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(y, m, day).unwrap()
+fn d(y: i16, m: i8, day: i8) -> Date {
+    Date::new(y, m, day).unwrap()
 }
 
 fn ctx() -> MapContext {
@@ -34,7 +34,7 @@ fn yes(src: &str) -> bool {
     eval(src).as_bool().unwrap()
 }
 
-fn date(src: &str) -> NaiveDate {
+fn date(src: &str) -> Date {
     eval(src).as_date().unwrap()
 }
 

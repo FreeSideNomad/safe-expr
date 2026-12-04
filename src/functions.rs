@@ -1,6 +1,6 @@
 //! Function registry: built-in math/date functions plus user-registered ones.
-use crate::{Arity, Error, Value, add_period, days_in_month, err};
-use chrono::{Datelike, NaiveDate};
+use crate::{Arity, Error, Value, add_period, err};
+use jiff::civil::Date;
 use rust_decimal::RoundingStrategy;
 use rust_decimal::prelude::*;
 use std::collections::HashMap;
@@ -110,11 +110,9 @@ impl Functions {
         // ---- dates ----
         f.insert("date", Arity::Exact(3), true, |a| {
             let (y, m, d) = (a[0].as_int()?, a[1].as_int()?, a[2].as_int()?);
-            i32::try_from(y)
+            i16::try_from(y)
                 .ok()
-                .and_then(|y| {
-                    NaiveDate::from_ymd_opt(y, u32::try_from(m).ok()?, u32::try_from(d).ok()?)
-                })
+                .and_then(|y| Date::new(y, i8::try_from(m).ok()?, i8::try_from(d).ok()?).ok())
                 .map(Value::Date)
                 .ok_or_else(|| Error(format!("invalid date {y}-{m}-{d}")))
         });
@@ -139,7 +137,7 @@ impl Functions {
                 i32::try_from(a[1].as_int()?).map_err(|_| Error("months out of range".into()))?;
             add_period(a[0].as_date()?, n, 0)
         });
-        let date1 = |f: &mut Self, name: &str, op: fn(NaiveDate) -> Value| {
+        let date1 = |f: &mut Self, name: &str, op: fn(Date) -> Value| {
             f.insert(name, Arity::Exact(1), true, move |a| {
                 Ok(op(a[0].as_date()?))
             });
@@ -148,25 +146,17 @@ impl Functions {
         date1(&mut f, "month", |d| Value::Num(d.month().into()));
         date1(&mut f, "day", |d| Value::Num(d.day().into()));
         date1(&mut f, "days_in_month", |d| {
-            Value::Num(days_in_month(d).into())
+            Value::Num(d.days_in_month().into())
         });
         date1(&mut f, "days_in_year", |d| {
-            Value::Num(if d.leap_year() {
-                366.into()
-            } else {
-                365.into()
-            })
+            Value::Num(d.days_in_year().into())
         });
         date1(&mut f, "start_of_month", |d| {
-            Value::Date(d.with_day(1).unwrap())
+            Value::Date(d.first_of_month())
         });
-        date1(&mut f, "end_of_month", |d| {
-            Value::Date(d.with_day(days_in_month(d)).unwrap())
-        });
+        date1(&mut f, "end_of_month", |d| Value::Date(d.last_of_month()));
         f.insert("days_between", Arity::Exact(2), true, |a| {
-            Ok(Value::Num(Decimal::from(
-                (a[1].as_date()? - a[0].as_date()?).num_days(),
-            )))
+            crate::value::days_between(a[0].as_date()?, a[1].as_date()?).map(Value::Num)
         });
         f
     }

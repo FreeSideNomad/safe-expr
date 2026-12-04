@@ -14,13 +14,13 @@ fuzz_target!(|data: &[u8]| {
     c.set("account.balance", Decimal::new(-12345, 1));
     c.set(
         "value_date",
-        chrono::NaiveDate::from_ymd_opt(2025, 1, 31).unwrap(),
+        safe_expr::Date::new(2025, 1, 31).unwrap(),
     );
     c.set("name", "beta");
     c.set_indexed(
         "rate",
         [(
-            chrono::NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+            safe_expr::Date::new(2025, 1, 1).unwrap(),
             Decimal::new(5, 2),
         )],
     );

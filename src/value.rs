@@ -1,5 +1,6 @@
 //! Values, errors and arity.
-use chrono::{Datelike, Duration, Months, NaiveDate};
+use jiff::Span;
+use jiff::civil::Date;
 use rust_decimal::prelude::*;
 use std::fmt;
 use std::sync::Arc;
@@ -13,7 +14,7 @@ pub enum Value {
     /// A boolean, from comparisons, `&&`, `||` and `!`.
     Bool(bool),
     /// A calendar date.
-    Date(NaiveDate),
+    Date(Date),
     /// A calendar period: months are applied first (clamped to the month end), then days.
     Period {
         /// Whole months (may be negative).
@@ -81,7 +82,7 @@ impl Value {
         }
     }
     /// The date, or an error naming the actual type.
-    pub fn as_date(&self) -> Result<NaiveDate, Error> {
+    pub fn as_date(&self) -> Result<Date, Error> {
         match self {
             Value::Date(d) => Ok(*d),
             v => err(format!("expected date, got {}", v.type_name())),
@@ -102,8 +103,8 @@ impl From<Decimal> for Value {
         Value::Num(v)
     }
 }
-impl From<NaiveDate> for Value {
-    fn from(v: NaiveDate) -> Self {
+impl From<Date> for Value {
+    fn from(v: Date) -> Self {
         Value::Date(v)
     }
 }
@@ -142,23 +143,19 @@ impl Arity {
 }
 
 /// `d + months + days`, months first and clamped to the month end (like `relativedelta`).
-pub fn add_period(d: NaiveDate, months: i32, days: i32) -> Result<Value, Error> {
-    let m = if months >= 0 {
-        d.checked_add_months(Months::new(months as u32))
-    } else {
-        d.checked_sub_months(Months::new(months.unsigned_abs()))
-    };
-    m.and_then(|d| d.checked_add_signed(Duration::days(days as i64)))
+pub fn add_period(d: Date, months: i32, days: i32) -> Result<Value, Error> {
+    let out_of_range = |_| Error("date out of range".into());
+    let months = Span::new().try_months(months).map_err(out_of_range)?;
+    let days = Span::new().try_days(days).map_err(out_of_range)?;
+    d.checked_add(months)
+        .and_then(|d| d.checked_add(days))
         .map(Value::Date)
-        .ok_or_else(|| Error("date out of range".into()))
+        .map_err(out_of_range)
 }
 
-/// The number of days in the month of `d` (28 to 31).
-pub fn days_in_month(d: NaiveDate) -> u32 {
-    match d.month() {
-        2 if NaiveDate::from_ymd_opt(d.year(), 2, 29).is_some() => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    }
+/// Whole days from `from` to `to` (negative if `to` is earlier).
+pub(crate) fn days_between(from: Date, to: Date) -> Result<Decimal, Error> {
+    to.since(from)
+        .map(|s| Decimal::from(s.get_days()))
+        .map_err(|_| Error("date out of range".into()))
 }

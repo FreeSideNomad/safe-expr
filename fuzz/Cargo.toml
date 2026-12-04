@@ -10,7 +10,6 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 rust_decimal = { version = "1.43", default-features = false, features = ["std"] }
-chrono = { version = "0.4", default-features = false, features = ["std"] }
 safe-expr = { path = ".." }
 
 [[bin]]

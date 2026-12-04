@@ -2,7 +2,7 @@
 //! It is built purely on the public registration API ([`Namespace`]), like any other host.
 use crate::namespace::{IndexReader, MethodCall, Namespace, Reader};
 use crate::{Arity, Environment, Error, Value, err};
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use rust_decimal::Decimal;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
@@ -18,7 +18,7 @@ pub struct MapContext {
     names: HashMap<String, usize>,
     values: Vec<Value>,
     indexed_names: HashMap<String, usize>,
-    indexed: Vec<BTreeMap<NaiveDate, Decimal>>,
+    indexed: Vec<BTreeMap<Date, Decimal>>,
     methods: HashMap<(String, String), (Arity, Method)>,
 }
 
@@ -40,7 +40,7 @@ impl MapContext {
     }
 
     /// A value-dated series: `path[d]` yields the latest value on or before `d`.
-    pub fn set_indexed<I: IntoIterator<Item = (NaiveDate, Decimal)>>(&mut self, path: &str, v: I) {
+    pub fn set_indexed<I: IntoIterator<Item = (Date, Decimal)>>(&mut self, path: &str, v: I) {
         let series = v.into_iter().collect();
         match self.indexed_names.get(path) {
             Some(i) => self.indexed[*i] = series,
