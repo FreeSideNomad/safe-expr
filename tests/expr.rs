@@ -1,0 +1,303 @@
+//! Contract for the safe expression language (written before the implementation).
+use chrono::NaiveDate;
+use rust_decimal::Decimal;
+use rust_decimal_macros::dec;
+use safe_expr::{Arity, MapContext, ProgramCache, Value};
+use std::sync::Arc;
+
+fn d(y: i32, m: u32, day: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, day).unwrap()
+}
+
+fn ctx() -> MapContext {
+    let mut c = MapContext::new();
+    c.set("x", dec!(21));
+    c.set("zero", dec!(0));
+    c.set("value_date", d(2025, 3, 15));
+    c.set("status", "active");
+    c.set("account.current", dec!(12000));
+    c.set("account.accrued", dec!(12.34));
+    c.set("account.start_date", d(2025, 1, 31));
+    c.set("a.b.c", dec!(7));
+    c.set_indexed(
+        "account.withholdingTax",
+        [(d(2025, 1, 1), dec!(0.20)), (d(2025, 3, 1), dec!(0.25))],
+    );
+    c.set_method(
+        "accountType.interest",
+        "get_rate",
+        Arity::Exact(2),
+        |args| {
+            let amount = args[1].as_num()?;
+            Ok(Value::Num(if amount <= dec!(10000) {
+                dec!(0.03)
+            } else {
+                dec!(0.035)
+            }))
+        },
+    );
+    c
+}
+
+fn eval(src: &str) -> Value {
+    let c = ctx();
+    c.environment()
+        .compile(src)
+        .unwrap_or_else(|e| panic!("compile {src}: {e}"))
+        .eval(&c)
+        .unwrap_or_else(|e| panic!("eval {src}: {e}"))
+}
+
+fn num(src: &str) -> Decimal {
+    eval(src).as_num().unwrap()
+}
+
+fn compile_err(src: &str) -> String {
+    let c = ctx();
+    match c.environment().compile(src) {
+        Ok(_) => panic!("expected compile error for {src}"),
+        Err(e) => e.to_string(),
+    }
+}
+
+fn eval_err(src: &str) -> String {
+    let c = ctx();
+    let p = c.environment().compile(src).unwrap();
+    match p.eval(&c) {
+        Ok(v) => panic!("expected eval error for {src}, got {v:?}"),
+        Err(e) => e.to_string(),
+    }
+}
+
+// ---- arithmetic ------------------------------------------------------------
+
+#[test]
+fn multiplication_binds_tighter_than_addition() {
+    assert_eq!(num("1 + 2 * 3"), dec!(7));
+}
+
+#[test]
+fn parentheses_override_precedence() {
+    assert_eq!(num("(1 + 2) * 3"), dec!(9));
+}
+
+#[test]
+fn power_is_right_associative_and_binds_tighter_than_unary_minus() {
+    assert_eq!(num("2 ^ 3 ^ 2"), dec!(512));
+    assert_eq!(num("-2 ^ 2"), dec!(-4));
+}
+
+#[test]
+fn arithmetic_is_exact_decimal() {
+    assert_eq!(eval("0.1 + 0.2 == 0.3"), Value::Bool(true));
+    assert_eq!(num("10 / 4"), dec!(2.5));
+    assert_eq!(num("10 % 4"), dec!(2));
+}
+
+// ---- injected variables ----------------------------------------------------
+
+#[test]
+fn injected_variable_is_read() {
+    assert_eq!(num("x * 2"), dec!(42));
+}
+
+#[test]
+fn object_property_notation_reads_nested_values() {
+    assert_eq!(num("account.current + account.accrued"), dec!(12012.34));
+    assert_eq!(num("a.b.c"), dec!(7));
+}
+
+#[test]
+fn indexing_returns_latest_value_on_or_before_key() {
+    assert_eq!(num("account.withholdingTax[value_date]"), dec!(0.25));
+    assert_eq!(num("account.withholdingTax[date(2025, 2, 28)]"), dec!(0.20));
+}
+
+#[test]
+fn method_call_on_injected_object() {
+    assert_eq!(
+        num("account.current * accountType.interest.get_rate(value_date, account.current) / 365"),
+        dec!(12000) * dec!(0.035) / dec!(365)
+    );
+}
+
+#[test]
+fn compiled_program_sees_new_values_without_recompiling() {
+    let mut c = ctx();
+    let p = c.environment().compile("account.current * 2").unwrap();
+    assert_eq!(p.eval(&c).unwrap(), Value::Num(dec!(24000)));
+    c.set("account.current", dec!(5));
+    assert_eq!(p.eval(&c).unwrap(), Value::Num(dec!(10)));
+}
+
+#[test]
+fn strings_compare_for_equality() {
+    assert_eq!(eval("status == \"active\""), Value::Bool(true));
+    assert_eq!(eval("status != 'closed'"), Value::Bool(true));
+}
+
+// ---- math functions --------------------------------------------------------
+
+#[test]
+fn math_functions() {
+    assert_eq!(num("abs(-3.5)"), dec!(3.5));
+    assert_eq!(num("min(3, 1, 2)"), dec!(1));
+    assert_eq!(num("max(account.current, 0)"), dec!(12000));
+    assert_eq!(num("floor(2.7)"), dec!(2));
+    assert_eq!(num("ceil(2.1)"), dec!(3));
+    assert_eq!(num("pow(2, 10)"), dec!(1024));
+    assert_eq!(num("sqrt(16)"), dec!(4));
+    assert!((num("ln(exp(1))") - dec!(1)).abs() < dec!(0.0000001));
+}
+
+#[test]
+fn round_uses_bankers_rounding_like_python_decimal() {
+    assert_eq!(num("round(2.345, 2)"), dec!(2.34));
+    assert_eq!(num("round(2.355, 2)"), dec!(2.36));
+    assert_eq!(num("round(2.5)"), dec!(2));
+}
+
+// ---- registered functions --------------------------------------------------
+
+#[test]
+fn registered_function_is_callable() {
+    let c = ctx();
+    let mut env = c.environment();
+    env.function("double", Arity::Exact(1), |args| {
+        Ok(Value::Num(args[0].as_num()? * dec!(2)))
+    });
+    let p = env.compile("double(x) + 1").unwrap();
+    assert_eq!(p.eval(&c).unwrap(), Value::Num(dec!(43)));
+}
+
+#[test]
+fn wrong_arity_is_a_compile_error() {
+    assert!(compile_err("abs(1, 2)").contains("abs"));
+}
+
+// ---- dates -----------------------------------------------------------------
+
+#[test]
+fn month_arithmetic_clamps_to_month_end() {
+    assert_eq!(
+        eval("account.start_date + months(1)"),
+        Value::Date(d(2025, 2, 28))
+    );
+    assert_eq!(
+        eval("account.start_date + months(1) - days(1)"),
+        Value::Date(d(2025, 2, 27))
+    );
+    assert_eq!(
+        eval("date(2024, 2, 29) + years(1)"),
+        Value::Date(d(2025, 2, 28))
+    );
+}
+
+#[test]
+fn date_helpers() {
+    assert_eq!(
+        eval("end_of_month(value_date)"),
+        Value::Date(d(2025, 3, 31))
+    );
+    assert_eq!(
+        num("days_between(account.start_date, value_date)"),
+        dec!(43)
+    );
+    assert_eq!(num("value_date - account.start_date"), dec!(43));
+    assert_eq!(num("days_in_month(date(2024, 2, 1))"), dec!(29));
+    assert_eq!(
+        num("year(value_date) * 100 + month(value_date)"),
+        dec!(202503)
+    );
+    assert_eq!(eval("account.start_date < value_date"), Value::Bool(true));
+}
+
+// ---- logic -----------------------------------------------------------------
+
+#[test]
+fn ternary_and_boolean_logic() {
+    assert_eq!(num("x > 1 && x < 100 ? 1 : 0"), dec!(1));
+    assert_eq!(num("!(x > 1) ? 1 : 0"), dec!(0));
+}
+
+#[test]
+fn boolean_operators_short_circuit() {
+    assert_eq!(eval("zero == 0 || 1 / zero > 0"), Value::Bool(true));
+    assert_eq!(eval("zero != 0 && 1 / zero > 0"), Value::Bool(false));
+}
+
+// ---- errors and safety -----------------------------------------------------
+
+#[test]
+fn unknown_variable_is_a_compile_error_naming_it() {
+    assert!(compile_err("account.nope + 1").contains("account.nope"));
+}
+
+#[test]
+fn unknown_function_is_a_compile_error() {
+    assert!(compile_err("system(\"rm -rf /\")").contains("system"));
+}
+
+#[test]
+fn syntax_error_reports_position() {
+    let e = compile_err("1 + * 2");
+    assert!(e.contains("4"), "{e}");
+}
+
+#[test]
+fn assignment_is_not_part_of_the_language() {
+    compile_err("x = 1");
+}
+
+#[test]
+fn division_by_zero_is_an_error_not_a_panic() {
+    assert!(eval_err("1 / zero").to_lowercase().contains("zero"));
+}
+
+#[test]
+fn type_mismatch_is_an_error_not_a_panic() {
+    eval_err("value_date * 2");
+}
+
+#[test]
+fn overflow_is_an_error_not_a_panic() {
+    eval_err("79228162514264337593543950335 * 10");
+}
+
+#[test]
+fn deep_nesting_is_rejected_without_stack_overflow() {
+    let src = format!("{}1{}", "(".repeat(10_000), ")".repeat(10_000));
+    compile_err(&src);
+}
+
+// ---- caching ---------------------------------------------------------------
+
+#[test]
+fn cache_compiles_each_source_once() {
+    let env = ctx().environment();
+    let cache = ProgramCache::new();
+    let p1 = cache.get_or_compile("x * 2", &env).unwrap();
+    let p2 = cache.get_or_compile("x * 2", &env).unwrap();
+    assert!(Arc::ptr_eq(&p1, &p2));
+    assert_eq!(cache.len(), 1);
+}
+
+#[test]
+fn days_in_month_handles_leap_years_and_the_last_representable_month() {
+    let d = |y, m, day| NaiveDate::from_ymd_opt(y, m, day).unwrap();
+    assert_eq!(safe_expr::days_in_month(d(2024, 2, 10)), 29);
+    assert_eq!(safe_expr::days_in_month(d(2100, 2, 10)), 28);
+    assert_eq!(safe_expr::days_in_month(d(2025, 4, 30)), 30);
+    assert_eq!(
+        safe_expr::days_in_month(NaiveDate::MAX),
+        31,
+        "no overflow in the last month"
+    );
+}
+
+#[test]
+fn host_code_can_construct_errors() {
+    let e = safe_expr::Error::new("rate table missing");
+    assert_eq!(e.message(), "rate table missing");
+    assert_eq!(e.to_string(), "rate table missing");
+}
