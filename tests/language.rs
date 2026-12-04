@@ -554,3 +554,52 @@ fn only_names_can_be_indexed_or_called() {
         "only functions and methods can be called"
     );
 }
+
+#[test]
+fn every_kind_of_node_counts_towards_the_tree_height() {
+    let mut c = ctx();
+    c.set("a.b", dec!(1));
+    let env = c.environment();
+    // each leaf is two levels high; 254 additions on top reach the limit of 256, 255 exceed it
+    for leaf in [
+        "-1",
+        "!true",
+        "(true ? 1 : 2)",
+        "a.b",
+        "rate[value_date]",
+        "abs(1)",
+    ] {
+        let src = |ops: usize| format!("{leaf}{}", "+1".repeat(ops));
+        assert!(env.compile(&src(254)).is_ok(), "{leaf} with 254 additions");
+        let e = env.compile(&src(255)).unwrap_err().to_string();
+        assert!(e.ends_with("expression too complex"), "{leaf}: {e}");
+    }
+}
+
+#[test]
+fn a_dot_after_a_number_is_member_access_not_a_decimal_point() {
+    assert_eq!(compile_err("2.x"), "member access on a non-object");
+    assert_eq!(
+        compile_err("1."),
+        "syntax error at 2: expected property name, found end of expression"
+    );
+    assert_eq!(num("2.5"), dec!(2.5));
+}
+
+#[test]
+fn a_closing_bracket_must_match() {
+    assert_eq!(
+        compile_err("(1 + 2]"),
+        "syntax error at 6: expected ')' but found ']'"
+    );
+    assert_eq!(
+        compile_err("rate[value_date)"),
+        "syntax error at 15: expected ']' but found ')'"
+    );
+}
+
+#[test]
+fn nested_conditionals_group_to_the_right() {
+    // grouped to the left this would be `(true ? 1 : false) ? 2 : 3`, a type error
+    assert_eq!(num("true ? 1 : false ? 2 : 3"), dec!(1));
+}

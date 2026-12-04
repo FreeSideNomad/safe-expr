@@ -9,7 +9,7 @@ repository = "https://github.com/FreeSideNomad/safe-expr"
 readme = "README.md"
 keywords = ["expression", "evaluator", "decimal", "rules", "sandbox"]
 categories = ["parser-implementations", "mathematics", "finance"]
-exclude = [".github/", "fuzz/", "deny.toml", "mutants.toml"]
+exclude = [".github/", ".cargo/", "fuzz/", "deny.toml"]
 
 [package.metadata.docs.rs]
 # platform-independent: build the documentation once

@@ -1,0 +1,20 @@
+# cargo-mutants configuration (see https://mutants.rs).
+timeout_multiplier = 3.0
+minimum_test_timeout = 10
+
+exclude_re = [
+    # `Functions::empty` is `Self::default()` already.
+    'replace Functions::empty -> Self with Default::default\(\)',
+    # ln/log10 guard `x > 0`: at x = 0 rust_decimal's checked_ln/checked_log10 also return None,
+    # so `>=` gives the same "invalid argument" error.
+    'replace > with >= in Functions::standard',
+    # Parser::bump stops at the end-of-input token; it is only bumped past on the way to a syntax
+    # error, so the bound is never observable.
+    'in Parser::bump',
+    # `lbp < min_bp`: left binding powers are even and the minimums they meet are odd (or 0, 14),
+    # so `<` and `<=` never differ.
+    'replace < with <= in Parser::expr',
+    # Constant folding is an optimisation: disabling any part of it leaves the same results,
+    # computed at evaluation time instead (the property tests check folded == runtime).
+    'in fold$',
+]
