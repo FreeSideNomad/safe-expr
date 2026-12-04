@@ -23,9 +23,9 @@ env.namespace(
         }),
 );
 
-let program = env.compile("round(loan.interest(30), 2)")?;   // names resolved here, once
+let program = env.compile("round(loan.interest(30), 2)").unwrap();   // names resolved here, once
 let loan = Loan { principal: Decimal::from(100_000), rate: Decimal::new(5, 2) };
-assert_eq!(program.eval(&loan)?, Value::Num(Decimal::new(41096, 2)));
+assert_eq!(program.eval(&loan).unwrap(), Value::Num(Decimal::new(41096, 2)));
 ```
 
 ## Why
@@ -52,7 +52,8 @@ balance > 0 && !frozen ? round(max(balance, 0) * 0.035 / 12, 2) : 0
 
 Arithmetic `+ - * / % ^`, comparisons, `&& || !`, `cond ? a : b`, dates and periods
 (`date(y, m, d)`, `days(n)`, `months(n)`, `years(n)`), and built-in math and date functions.
-See the [crate documentation](https://docs.rs/safe-expr) for the full list.
+See the [language reference](LANGUAGE.md) for precedence, type rules, every function and every
+error message.
 
 `safe-expr` powers [transaction-rules](https://github.com/FreeSideNomad/transaction-rules), an
 engine for configurable transaction accounts.

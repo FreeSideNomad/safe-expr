@@ -541,3 +541,16 @@ fn environments_can_be_cloned_and_defaulted() {
         Value::Num(dec!(2))
     );
 }
+
+#[test]
+fn only_names_can_be_indexed_or_called() {
+    let env = Environment::<()>::new();
+    assert_eq!(
+        env.compile("(1 + 2)[1]").unwrap_err().message(),
+        "only named values can be indexed"
+    );
+    assert_eq!(
+        env.compile("round(1)(2)").unwrap_err().message(),
+        "only functions and methods can be called"
+    );
+}

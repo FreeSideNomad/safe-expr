@@ -21,7 +21,7 @@
 //!
 //! * Numbers are exact decimals: `+ - * / % ^`; overflow and division by zero are errors.
 //! * Comparisons `== != < <= > >=` on numbers, dates and strings; `&&`, `||` (short-circuit), `!`;
-//!   `cond ? a : b`; parentheses; string literals in double quotes.
+//!   `cond ? a : b`; parentheses; string literals in single or double quotes.
 //! * Dotted names at any depth (`account.principal`), indexing (`account.rate[value_date]`) and
 //!   method calls (`calendar.is_business_day(d)`) — whatever the host registers.
 //! * Dates: `date(y, m, d)`, periods `days(n)`, `months(n)`, `years(n)`; `date ± period`,
@@ -29,6 +29,9 @@
 //! * Built-in functions: `abs floor ceil trunc sqrt exp ln log10 min max pow round(x[, dp])`
 //!   (banker's rounding) and `add_months year month day days_in_month days_in_year
 //!   start_of_month end_of_month days_between`.
+//!
+//! The [`language`] module is the full reference: precedence, type rules, every function and
+//! every error message.
 //!
 //! There is no assignment, no loop and no I/O. Source length, nesting depth and tree height are
 //! limited. Unknown names, unknown functions or methods and wrong argument counts are reported by
@@ -68,6 +71,13 @@
 //!
 //! Use a [`ProgramCache`] to compile ad-hoc expressions once per source text.
 #![warn(missing_docs)]
+
+#[doc = include_str!("../LANGUAGE.md")]
+pub mod language {}
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
 
 mod functions;
 mod map_context;
