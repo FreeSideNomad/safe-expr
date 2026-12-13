@@ -3,7 +3,7 @@
 #![no_main]
 use libfuzzer_sys::fuzz_target;
 use rust_decimal::Decimal;
-use safe_expr::{Arity, MapContext, Value};
+use safe_expr::{Arity, Error, MapContext, Value};
 
 fuzz_target!(|data: &[u8]| {
     let Ok(src) = std::str::from_utf8(data) else {
@@ -12,10 +12,7 @@ fuzz_target!(|data: &[u8]| {
     let mut c = MapContext::new();
     c.set("x", Decimal::new(2150, 2));
     c.set("account.balance", Decimal::new(-12345, 1));
-    c.set(
-        "value_date",
-        safe_expr::Date::new(2025, 1, 31).unwrap(),
-    );
+    c.set("value_date", safe_expr::Date::new(2025, 1, 31).unwrap());
     c.set("name", "beta");
     c.set_indexed(
         "rate",
@@ -25,7 +22,10 @@ fuzz_target!(|data: &[u8]| {
         )],
     );
     c.set_method("calc", "twice", Arity::Exact(1), |a| {
-        Ok(Value::Num(a[0].as_num()? * Decimal::TWO))
+        a[0].as_num()?
+            .checked_mul(Decimal::TWO)
+            .map(Value::Num)
+            .ok_or_else(|| Error::new("calc.twice: arithmetic overflow"))
     });
     if let Ok(p) = c.environment().compile(src) {
         let _ = p.eval(&c);
