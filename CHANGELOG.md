@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 (2026-12-13)
+
+- Add the explicit crates.io documentation link to docs.rs.
+
 ## 0.2.0 (2026-12-13)
 
 - `Environment::has_namespace(&self, root)` to query whether a namespace or top-level variable root is registered.
