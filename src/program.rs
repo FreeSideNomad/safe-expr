@@ -85,6 +85,11 @@ impl<C: 'static> Environment<C> {
         self.namespaces.iter().rev().find(|n| n.root() == root)
     }
 
+    /// Whether a namespace or top-level variable is currently registered under `root`.
+    pub fn has_namespace(&self, root: &str) -> bool {
+        self.find(root).is_some()
+    }
+
     /// Parse and resolve every name; the result is ready to evaluate many times.
     pub fn compile(&self, src: &str) -> Result<Program<C>, Error> {
         let ast = parse::parse(src)?;
@@ -154,6 +159,14 @@ impl<C> Program<C> {
         &self.source
     }
 
+    /// The constant value if this program evaluates to a single literal (after constant folding).
+    pub fn as_constant(&self) -> Option<&Value> {
+        match &self.root {
+            Node::Lit(v) => Some(v),
+            _ => None,
+        }
+    }
+
     /// Evaluate against a context. Programs are immutable and may be shared across threads.
     #[inline]
     pub fn eval(&self, ctx: &C) -> Result<Value, Error> {
@@ -161,23 +174,45 @@ impl<C> Program<C> {
     }
 }
 
-/// Compiled-program cache keyed by source text (one per environment).
+/// Compiled-program cache keyed by source text (one per environment), optionally bounded.
 pub struct ProgramCache<C> {
     map: RwLock<HashMap<Arc<str>, Arc<Program<C>>>>,
+    capacity: Option<usize>,
 }
 
 impl<C> Default for ProgramCache<C> {
     fn default() -> Self {
         ProgramCache {
             map: RwLock::new(HashMap::new()),
+            capacity: None,
         }
     }
 }
 
 impl<C: 'static> ProgramCache<C> {
-    /// An empty cache.
+    /// An empty unbounded cache.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// An empty cache bounded to `capacity` entries (`0` disables caching and compiles uncached).
+    ///
+    /// When the cache reaches `capacity`, the next miss clears all entries before inserting.
+    pub fn with_capacity(capacity: usize) -> Self {
+        ProgramCache {
+            map: RwLock::new(HashMap::new()),
+            capacity: Some(capacity),
+        }
+    }
+
+    /// Maximum entry limit, or `None` when unbounded.
+    pub fn capacity(&self) -> Option<usize> {
+        self.capacity
+    }
+
+    /// Remove every cached program.
+    pub fn clear(&self) {
+        self.map.write().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
     /// The compiled program for `src`, compiling it against `env` the first time.
@@ -187,11 +222,17 @@ impl<C: 'static> ProgramCache<C> {
         src: &str,
         env: &Environment<C>,
     ) -> Result<Arc<Program<C>>, Error> {
+        if self.capacity == Some(0) {
+            return Ok(Arc::new(env.compile(src)?));
+        }
         if let Some(p) = self.map.read().unwrap_or_else(|e| e.into_inner()).get(src) {
             return Ok(p.clone());
         }
         let p = Arc::new(env.compile(src)?);
         let mut w = self.map.write().unwrap_or_else(|e| e.into_inner());
+        if Some(w.len()) == self.capacity && !w.contains_key(src) {
+            w.clear();
+        }
         Ok(w.entry(p.source.clone()).or_insert(p).clone())
     }
 
@@ -529,4 +570,29 @@ pub(crate) fn binary(op: BinOp, l: Value, r: Value) -> Result<Value, Error> {
             ));
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::MapContext;
+
+    #[test]
+    fn program_cache_recovers_from_poison_on_read_write_len_and_clear() {
+        let env = Environment::<MapContext>::new();
+        let cache = ProgramCache::with_capacity(4);
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = cache.map.write().unwrap();
+            panic!("poison cache");
+        }));
+        assert!(cache.map.is_poisoned());
+        let p = cache.get_or_compile("1 + 2", &env).unwrap();
+        assert!(Arc::ptr_eq(
+            &p,
+            &cache.get_or_compile("1 + 2", &env).unwrap()
+        ));
+        assert_eq!(cache.len(), 1);
+        cache.clear();
+        assert_eq!(cache.len(), 0);
+    }
 }

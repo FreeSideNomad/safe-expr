@@ -319,3 +319,85 @@ fn host_code_can_construct_errors() {
     assert_eq!(e.message(), "rate table missing");
     assert_eq!(e.to_string(), "rate table missing");
 }
+
+#[test]
+fn environment_has_namespace_and_program_as_constant() {
+    let mut env = ctx().environment();
+    assert!(env.has_namespace("account"));
+    assert!(env.has_namespace("x"));
+    assert!(!env.has_namespace("missing_ns"));
+    env.variable("missing_ns", |_| Ok(Value::Num(dec!(1))));
+    assert!(env.has_namespace("missing_ns"));
+
+    let empty = safe_expr::Environment::<MapContext>::new();
+    assert!(!empty.has_namespace("account"));
+
+    assert_eq!(
+        env.compile("42").unwrap().as_constant(),
+        Some(&Value::Num(dec!(42)))
+    );
+    assert_eq!(
+        env.compile("1 + 2 * 3").unwrap().as_constant(),
+        Some(&Value::Num(dec!(7)))
+    );
+    assert_eq!(env.compile("x + 1").unwrap().as_constant(), None);
+}
+
+#[test]
+fn bounded_program_cache_and_decimal_literal_fast_path() {
+    let env = ctx().environment();
+
+    // Unbounded default cache
+    let unbounded = ProgramCache::<MapContext>::new();
+    assert_eq!(unbounded.capacity(), None);
+
+    // Bounded capacity = 2 holds two entries cleanly and clears on the 3rd miss
+    let bounded = ProgramCache::with_capacity(2);
+    assert_eq!(bounded.capacity(), Some(2));
+    assert!(bounded.is_empty());
+    let p1 = bounded.get_or_compile("x + 1", &env).unwrap();
+    let p2 = bounded.get_or_compile("x + 2", &env).unwrap();
+    assert_eq!(bounded.len(), 2);
+    assert!(Arc::ptr_eq(
+        &p1,
+        &bounded.get_or_compile("x + 1", &env).unwrap()
+    ));
+    assert!(Arc::ptr_eq(
+        &p2,
+        &bounded.get_or_compile("x + 2", &env).unwrap()
+    ));
+    bounded.get_or_compile("x + 3", &env).unwrap();
+    assert_eq!(bounded.len(), 1);
+    assert!(!Arc::ptr_eq(
+        &p1,
+        &bounded.get_or_compile("x + 1", &env).unwrap()
+    ));
+
+    bounded.clear();
+    assert!(bounded.is_empty());
+
+    // Capacity = 0 compiles without storing
+    let disabled = ProgramCache::with_capacity(0);
+    assert_eq!(disabled.capacity(), Some(0));
+    let d1 = disabled.get_or_compile("x + 1", &env).unwrap();
+    let d2 = disabled.get_or_compile("x + 1", &env).unwrap();
+    assert!(disabled.is_empty());
+    assert!(!Arc::ptr_eq(&d1, &d2));
+
+    // Strict decimal literal parser
+    assert_eq!(
+        safe_expr::parse_decimal_literal(" 250.00 "),
+        Some(dec!(250.00))
+    );
+    assert_eq!(safe_expr::parse_decimal_literal("-0.5"), Some(dec!(-0.5)));
+    assert_eq!(safe_expr::parse_decimal_literal("42"), Some(dec!(42)));
+    for bad in ["+250", ".5", "250.", "1e2", "1_000", "- 5", ""] {
+        assert_eq!(safe_expr::parse_decimal_literal(bad), None, "{bad:?}");
+    }
+    let exact_max = format!("{}42", " ".repeat(8190));
+    assert_eq!(exact_max.len(), 8192);
+    assert_eq!(safe_expr::parse_decimal_literal(&exact_max), Some(dec!(42)));
+    let over_max = format!("{}42", " ".repeat(8191));
+    assert_eq!(over_max.len(), 8193);
+    assert_eq!(safe_expr::parse_decimal_literal(&over_max), None);
+}

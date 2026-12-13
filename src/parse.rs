@@ -7,7 +7,30 @@ use std::str::FromStr;
 pub const MAX_DEPTH: usize = 64;
 /// Maximum height of the resulting tree (bounds evaluator recursion).
 pub const MAX_HEIGHT: usize = 256;
+/// Maximum byte length of source accepted by the parser.
 pub const MAX_LEN: usize = 8192;
+
+/// Parse a plain decimal literal (`[ws][-]digits[.digits][ws]`) within `MAX_LEN` (8192 bytes).
+///
+/// Returns `None` for expressions, empty/oversize inputs, or non-strict forms such as `+1`, `.5`,
+/// `1.`, underscores, or scientific notation so callers can fall back to full compilation.
+pub fn parse_decimal_literal(src: &str) -> Option<Decimal> {
+    if src.len() > MAX_LEN {
+        return None;
+    }
+    let s = src.trim_matches(|c: char| c.is_ascii_whitespace());
+    let digits = s.strip_prefix('-').unwrap_or(s);
+    let valid = match digits.split_once('.') {
+        Some((int, frac)) => {
+            !int.is_empty()
+                && !frac.is_empty()
+                && int.bytes().all(|b| b.is_ascii_digit())
+                && frac.bytes().all(|b| b.is_ascii_digit())
+        }
+        None => !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()),
+    };
+    valid.then(|| Decimal::from_str(s).ok()).flatten()
+}
 
 #[derive(Debug, Clone, PartialEq)]
 enum Tok {

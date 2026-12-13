@@ -89,6 +89,7 @@ mod value;
 pub use functions::{Functions, NativeFn};
 pub use map_context::MapContext;
 pub use namespace::{IndexReader, MethodCall, MethodRegistry, Namespace, ObjectNamespace, Reader};
+pub use parse::parse_decimal_literal;
 pub use program::{Environment, Program, ProgramCache};
 pub use value::{Arity, Error, Value, add_period};
 
