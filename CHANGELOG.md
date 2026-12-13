@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-13)
 
 - `Environment::has_namespace(&self, root)` to query whether a namespace or top-level variable root is registered.
 - `Program::as_constant(&self)` to inspect whether a compiled program constant-folded to a single literal `Value`.
